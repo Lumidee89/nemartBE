@@ -1,0 +1,545 @@
+openapi: 3.0.3
+info:
+  title: NEMART API
+  version: 1.0.0
+  description: |
+    REST API for the NEMART mobile apps (PRD §9). All business rules — pricing, stock,
+    compliance eligibility, totals — are enforced server-side.
+
+    **Authentication:** obtain a token from `POST /auth/login` or `/auth/register` and send
+    `Authorization: Bearer <token>`. **Errors:** `422` bodies are `{message, errors?: {field: [msg]}}`;
+    business-rule violations add `code: "business_rule_violation"`. **Money** is always a decimal
+    string (e.g. `"98500.00"`) in the order's `currency` (NGN). **Rate limits:** 120 req/min per
+    user (10/min on auth, checkout and RFQ endpoints).
+servers:
+  - url: /api/v1
+security:
+  - bearer: []
+tags:
+  - { name: Auth }
+  - { name: Catalogue }
+  - { name: Cart & Checkout }
+  - { name: Orders & Payments }
+  - { name: Account }
+  - { name: RFQs & Quotations }
+  - { name: Support }
+  - { name: Notifications }
+  - { name: Webhooks }
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Create a customer account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, password_confirmation]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                phone: { type: string }
+                password: { type: string, minLength: 8 }
+                password_confirmation: { type: string }
+                device_name: { type: string }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Sign in and receive a token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+                device_name: { type: string }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Email a password-reset link (same response whether or not the account exists)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { email: { type: string, format: email } } } } } }
+      responses: { '200': { description: OK } }
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Current user
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }, '401': { $ref: '#/components/responses/Unauthorized' } }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the current token
+      responses: { '200': { description: OK } }
+
+  /categories:
+    get:
+      tags: [Catalogue]
+      security: []
+      summary: Category tree (10 primary categories with subcategories)
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Category' } } } } } }
+  /categories/{slug}:
+    get:
+      tags: [Catalogue]
+      security: []
+      summary: One category with its subcategories
+      parameters: [{ $ref: '#/components/parameters/Slug' }]
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Category' } } } } }
+  /search:
+    get:
+      tags: [Catalogue]
+      security: []
+      summary: Alias of GET /products (same parameters)
+      responses: { '200': { description: OK } }
+  /brands:
+    get:
+      tags: [Catalogue]
+      security: []
+      summary: Active brands
+      responses: { '200': { description: OK } }
+  /banners:
+    get:
+      tags: [Catalogue]
+      security: []
+      summary: Home-screen slides that are live now, in display order (max 8)
+      description: |
+        Each item has id, title, subtitle, cta_label, theme (dark, brand or light),
+        image_url (null for colour-only slides), and link with type (none, category,
+        product or url) and value (a category slug, product slug or https URL).
+      responses: { '200': { description: OK } }
+  /products:
+    get:
+      tags: [Catalogue]
+      security: []
+      summary: Search, filter and sort the catalogue (only listed, compliance-cleared products)
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: Matches name, model, SKU, brand and specification values }
+        - { name: category, in: query, schema: { type: string }, description: Category slug (includes subcategories) }
+        - { name: 'brand[]', in: query, schema: { type: array, items: { type: string } } }
+        - { name: 'availability[]', in: query, schema: { type: array, items: { type: string, enum: [IN_STOCK, LOW_STOCK, AVAILABLE_ON_ORDER] } } }
+        - { name: min_price, in: query, schema: { type: number } }
+        - { name: max_price, in: query, schema: { type: number } }
+        - { name: featured, in: query, schema: { type: boolean } }
+        - { name: sort, in: query, schema: { type: string, enum: [featured, newest, price_asc, price_desc, rating, name] } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: per_page, in: query, schema: { type: integer, maximum: 60 } }
+      responses:
+        '200':
+          description: Paginated products
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Product' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+  /products/compare:
+    get:
+      tags: [Catalogue]
+      security: []
+      summary: Up to 4 products with full specifications
+      parameters: [{ name: 'ids[]', in: query, required: true, schema: { type: array, maxItems: 4, items: { type: string, format: uuid } } }]
+      responses: { '200': { description: OK } }
+  /products/{slug}:
+    get:
+      tags: [Catalogue]
+      security: []
+      summary: Product detail incl. images and specifications
+      parameters: [{ $ref: '#/components/parameters/Slug' }]
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Product' } } } }, '404': { description: Not listed } }
+  /products/{slug}/reviews:
+    get:
+      tags: [Catalogue]
+      security: []
+      summary: Approved reviews; `can_review` is true for signed-in verified purchasers
+      parameters: [{ $ref: '#/components/parameters/Slug' }]
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Catalogue]
+      summary: Submit a review (verified purchasers; held for moderation)
+      parameters: [{ $ref: '#/components/parameters/Slug' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [rating], properties: { rating: { type: integer, minimum: 1, maximum: 5 }, title: { type: string }, body: { type: string } } } } } }
+      responses: { '201': { description: Submitted }, '422': { $ref: '#/components/responses/Validation' } }
+
+  /cart:
+    get:
+      tags: [Cart & Checkout]
+      summary: Server-computed cart (each line reports its own eligibility)
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Cart' } } } } }
+  /cart/items:
+    post:
+      tags: [Cart & Checkout]
+      summary: Add a product (validates stock and compliance)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [product_id], properties: { product_id: { type: string, format: uuid }, quantity: { type: integer, default: 1 } } } } } }
+      responses: { '201': { description: Updated cart, content: { application/json: { schema: { $ref: '#/components/schemas/Cart' } } } }, '422': { $ref: '#/components/responses/Validation' } }
+  /cart/items/{id}:
+    patch:
+      tags: [Cart & Checkout]
+      summary: Change quantity
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { quantity: { type: integer } } } } } }
+      responses: { '200': { description: Updated cart } }
+    delete:
+      tags: [Cart & Checkout]
+      summary: Remove a line
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses: { '200': { description: Updated cart } }
+  /checkout/quote:
+    get:
+      tags: [Cart & Checkout]
+      summary: Totals incl. delivery and an optional promo code
+      parameters: [{ name: code, in: query, schema: { type: string } }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  subtotal: { type: string }
+                  discount: { type: string }
+                  delivery_fee: { type: string }
+                  total: { type: string }
+                  currency: { type: string }
+                  can_checkout: { type: boolean }
+                  reservation_minutes: { type: integer }
+                  promotion: { type: object, nullable: true, properties: { code: { type: string }, name: { type: string } } }
+        '422': { description: Invalid promo code }
+  /checkout:
+    post:
+      tags: [Cart & Checkout]
+      summary: Place the order and start payment
+      description: Creates a PENDING_PAYMENT order, holds in-stock items for `reservation_minutes`, and returns the payment provider's hosted checkout URL. Open it in an in-app browser session, then call `GET /payments/{reference}/verify`. If the order was placed but the payment page could not be opened, `payment` is null and `payment_error` explains; use `POST /orders/{id}/pay` to retry.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [address_id], properties: { address_id: { type: string, format: uuid }, notes: { type: string }, promo_code: { type: string } } } } } }
+      responses:
+        '201':
+          description: Order + payment handoff
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  order: { $ref: '#/components/schemas/Order' }
+                  payment: { $ref: '#/components/schemas/PaymentHandoff' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /orders:
+    get:
+      tags: [Orders & Payments]
+      summary: Order history
+      responses: { '200': { description: OK } }
+  /orders/{id}:
+    get:
+      tags: [Orders & Payments]
+      summary: Order detail with shipments and timeline
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } } }
+  /orders/{id}/pay:
+    post:
+      tags: [Orders & Payments]
+      summary: Pay (or resume paying) for an unpaid order
+      description: If an earlier checkout for this order is still open with the provider, the same reference and URL are returned instead of a new transaction, so a customer can never complete two payments for one order. Returns 422 if the order is already paid.
+      parameters: [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/IdempotencyKey' }]
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PaymentHandoff' } } } }, '422': { description: Already paid, reservation expired or not payable } }
+  /orders/{id}/cancel:
+    post:
+      tags: [Orders & Payments]
+      summary: Cancel an unpaid order (releases held stock)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses: { '200': { description: OK } }
+  /payments/{reference}/verify:
+    get:
+      tags: [Orders & Payments]
+      summary: Verify a payment with the provider (safe to poll)
+      parameters: [{ name: reference, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reference: { type: string }
+                  status: { type: string, enum: [PENDING, SUCCESS, FAILED, ABANDONED, REFUNDED, PARTIALLY_REFUNDED] }
+                  order: { $ref: '#/components/schemas/Order' }
+
+  /users/me:
+    patch:
+      tags: [Account]
+      summary: Update profile
+      requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string }, phone: { type: string }, email: { type: string } } } } } }
+      responses: { '200': { description: OK } }
+  /addresses:
+    get: { tags: [Account], summary: Saved addresses, responses: { '200': { description: OK } } }
+    post:
+      tags: [Account]
+      summary: Add an address
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AddressInput' } } } }
+      responses: { '201': { description: Created } }
+  /addresses/{id}:
+    patch:
+      tags: [Account]
+      summary: "Update an address (e.g. set is_default to true)"
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/AddressInput' } } } }
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [Account]
+      summary: Delete
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses: { '204': { description: Deleted } }
+  /wishlist:
+    get: { tags: [Account], summary: Wishlisted products, responses: { '200': { description: OK } } }
+  /wishlist/{productId}:
+    post:
+      tags: [Account]
+      summary: Toggle wishlist membership
+      parameters: [{ name: productId, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: OK } }
+  /devices:
+    post:
+      tags: [Account]
+      summary: Register an FCM push token
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [token], properties: { token: { type: string }, platform: { type: string, enum: [android, ios, web] } } } } } }
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [Account]
+      summary: Unregister a push token
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { token: { type: string } } } } } }
+      responses: { '200': { description: OK } }
+
+  /rfqs:
+    get: { tags: [RFQs & Quotations], summary: My RFQs, responses: { '200': { description: OK } } }
+    post:
+      tags: [RFQs & Quotations]
+      summary: Submit a request for quotation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contact_name, email, items]
+              properties:
+                contact_name: { type: string }
+                email: { type: string, format: email }
+                phone: { type: string }
+                company: { type: string }
+                delivery_location: { type: string }
+                needed_by: { type: string, format: date }
+                notes: { type: string }
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [description, quantity]
+                    properties:
+                      product_id: { type: string, format: uuid }
+                      description: { type: string }
+                      quantity: { type: integer }
+                      specifications: { type: string }
+      responses: { '201': { description: Created } }
+  /quotations:
+    get: { tags: [RFQs & Quotations], summary: Quotations sent to me, responses: { '200': { description: OK } } }
+  /quotations/{id}:
+    get:
+      tags: [RFQs & Quotations]
+      summary: Quotation detail
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses: { '200': { description: OK } }
+  /quotations/{id}/accept:
+    post:
+      tags: [RFQs & Quotations]
+      summary: "Accept and convert to a PENDING_PAYMENT order at the quoted prices"
+      parameters: [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [address_id], properties: { address_id: { type: string, format: uuid } } } } } }
+      responses: { '201': { description: Order created }, '422': { description: Expired or no longer acceptable } }
+  /quotations/{id}/decline:
+    post:
+      tags: [RFQs & Quotations]
+      summary: Decline
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses: { '200': { description: OK } }
+
+  /support-cases:
+    get: { tags: [Support], summary: My support / warranty / return requests, responses: { '200': { description: OK } } }
+    post:
+      tags: [Support]
+      summary: Open a request
+      description: WARRANTY and RETURN require `order_id` and `order_item_id`; returns must be within the configured window after delivery and warranty claims within the item's warranty period.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, subject, message]
+              properties:
+                type: { type: string, enum: [SUPPORT, WARRANTY, RETURN] }
+                order_id: { type: string, format: uuid }
+                order_item_id: { type: string, format: uuid }
+                subject: { type: string }
+                message: { type: string }
+      responses: { '201': { description: Created }, '422': { $ref: '#/components/responses/Validation' } }
+  /support-cases/{id}:
+    get:
+      tags: [Support]
+      summary: Request with message thread
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses: { '200': { description: OK } }
+  /support-cases/{id}/messages:
+    post:
+      tags: [Support]
+      summary: Reply
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { body: { type: string } } } } } }
+      responses: { '200': { description: OK } }
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: In-app inbox (`unread` count included)
+      responses: { '200': { description: OK } }
+  /notifications/{id}/read:
+    post:
+      tags: [Notifications]
+      summary: Mark one read
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: OK } }
+  /notifications/read-all:
+    post: { tags: [Notifications], summary: Mark all read, responses: { '200': { description: OK } } }
+
+  /webhooks/{provider}:
+    post:
+      tags: [Webhooks]
+      security: []
+      summary: Payment provider webhook (paystack | flutterwave)
+      description: Authenticated by signature (`x-paystack-signature` HMAC-SHA512, or Flutterwave `verif-hash`). Duplicate events are ignored; the payment is always re-verified with the provider's API.
+      parameters: [{ name: provider, in: path, required: true, schema: { type: string, enum: [paystack, flutterwave] } }]
+      responses: { '200': { description: Processed or ignored }, '401': { description: Invalid signature } }
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, description: Sanctum personal access token }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    Slug: { name: slug, in: path, required: true, schema: { type: string } }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{8,100}$' }
+      description: |
+        Strongly recommended. Generate a random key per attempt and reuse it when
+        retrying after a timeout or lost connection. The first successful response
+        is stored for 24 hours and replayed for retries with the same key (header
+        `Idempotent-Replayed: true`), so a retry never creates a second order or
+        payment. Reusing a key for a different request returns 422. While the
+        first request is still running, a retry returns 409; wait and retry.
+  responses:
+    Validation:
+      description: Validation or business-rule error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              code: { type: string, example: business_rule_violation }
+              errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
+    Unauthorized: { description: Missing or invalid token }
+  schemas:
+    User:
+      type: object
+      properties: { id: { type: string, format: uuid }, name: { type: string }, email: { type: string }, phone: { type: string, nullable: true }, email_verified: { type: boolean } }
+    AuthResult:
+      type: object
+      properties: { token: { type: string }, user: { $ref: '#/components/schemas/User' } }
+    Category:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        regulatory_class: { type: string, enum: [STANDARD, RESTRICTED, CONTROLLED] }
+        children: { type: array, items: { $ref: '#/components/schemas/Category' } }
+    Product:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        sku: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        price: { type: string, example: '98500.00' }
+        compare_at_price: { type: string, nullable: true }
+        currency: { type: string, example: NGN }
+        availability: { type: string, enum: [IN_STOCK, LOW_STOCK, AVAILABLE_ON_ORDER, OUT_OF_STOCK, UNVERIFIED, DISCONTINUED] }
+        stock_available: { type: integer, nullable: true }
+        lead_time_days: { type: integer, nullable: true }
+        regulatory_class: { type: string }
+        is_purchasable: { type: boolean }
+        purchase_blockers: { type: array, items: { type: string } }
+        rating: { type: object, properties: { average: { type: number }, count: { type: integer } } }
+        image: { type: string, nullable: true }
+        images: { type: array, items: { type: object, properties: { url: { type: string } } } }
+        specifications: { type: array, items: { type: object, properties: { group: { type: string }, name: { type: string }, value: { type: string }, unit: { type: string } } } }
+    Cart:
+      type: object
+      properties:
+        items: { type: array, items: { type: object } }
+        item_count: { type: integer }
+        subtotal: { type: string }
+        currency: { type: string }
+        can_checkout: { type: boolean }
+    Order:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        reference: { type: string }
+        status: { type: string, enum: [PENDING_PAYMENT, PAYMENT_CONFIRMED, PROCESSING, PROCUREMENT_PENDING, READY_FOR_DISPATCH, SHIPPED, DELIVERED, CANCELLED, REFUNDED] }
+        payment_status: { type: string }
+        subtotal: { type: string }
+        discount_total: { type: string }
+        delivery_fee: { type: string }
+        total: { type: string }
+        can_pay: { type: boolean }
+        can_cancel: { type: boolean }
+        reserved_until: { type: string, format: date-time, nullable: true }
+        shipments: { type: array, items: { type: object, properties: { reference: { type: string }, status: { type: string }, carrier: { type: string }, tracking_number: { type: string } } } }
+        timeline: { type: array, items: { type: object, properties: { status: { type: string }, at: { type: string, format: date-time } } } }
+    PaymentHandoff:
+      type: object
+      properties: { reference: { type: string }, authorization_url: { type: string, format: uri }, provider: { type: string, enum: [paystack, flutterwave, fake] } }
+    PageMeta:
+      type: object
+      properties: { current_page: { type: integer }, last_page: { type: integer }, total: { type: integer } }
+    AddressInput:
+      type: object
+      required: [recipient_name, phone, line1, city, state]
+      properties:
+        label: { type: string }
+        recipient_name: { type: string }
+        phone: { type: string }
+        line1: { type: string }
+        line2: { type: string }
+        city: { type: string }
+        state: { type: string }
+        postal_code: { type: string }
+        is_default: { type: boolean }

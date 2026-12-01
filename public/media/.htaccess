@@ -1,0 +1,43 @@
+# NEMART media folder — uploaded product images only.
+# Hardening: no directory listing, no script execution, images only.
+
+Options -Indexes -ExecCGI
+
+# Never execute or serve anything that isn't an image.
+<FilesMatch "(?i)\.(php[0-9]?|phtml|phar|pht|pl|py|cgi|sh|bash|asp|aspx|jsp|exe|html?|xhtml|svg|svgz|js|mjs|json|xml|htaccess|ini|log|sql)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Strip any handler that could run code from this directory.
+<IfModule mod_mime.c>
+    RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phar .pl .py .cgi
+    RemoveType .php .phtml .php3 .php4 .php5 .php7 .php8 .phar
+    AddType image/webp .webp
+</IfModule>
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php7.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php8.c>
+    php_flag engine off
+</IfModule>
+
+# Stop browsers from MIME-sniffing an image into something executable.
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'none'; script-src 'none'"
+    Header set Cache-Control "public, max-age=31536000, immutable"
+</IfModule>
+
+# Don't let Laravel's front controller rewrite media 404s.
+<IfModule mod_rewrite.c>
+    RewriteEngine Off
+</IfModule>

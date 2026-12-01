@@ -1,0 +1,8 @@
+<?php
+
+namespace App\Services\Payments;
+
+final class GatewayRefund
+{
+    public function __construct(public readonly bool $accepted, public readonly ?string $gatewayReference = null, public readonly ?string $message = null, public readonly array $raw = []) {}
+}
