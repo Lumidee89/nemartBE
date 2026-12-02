@@ -1,0 +1,39 @@
+# NEMART: project-root .htaccess
+#
+# Only for hosts where the (sub)domain's document root can't be pointed at
+# backend/public. Pointing the document root at public/ is the better fix, and
+# then this file is never used.
+#
+# It sends every request into public/, so the site loads, and blocks direct
+# access to everything else in the project: .env, vendor/, storage/, config/ and
+# the rest.
+
+# Never list folder contents.
+Options -Indexes
+# Folder requests (including the home page, rewritten to public/) open index.php.
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Pass the Authorization header through (needed for the mobile API tokens).
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Let SSL certificate checks (Let's Encrypt / AutoSSL) through.
+    RewriteRule ^\.well-known/ - [L]
+
+    # Block secrets and project files outright (403), even if a rule below changes.
+    RewriteRule ^\. - [F,L]
+    RewriteRule ^(app|bootstrap|config|database|docs|lang|node_modules|resources|routes|storage|tests|vendor)(/|$) - [F,L]
+    RewriteRule ^(artisan|composer\.(json|lock)|package(-lock)?\.json|phpunit\.xml|vite\.config\.[jt]s|tsconfig\.json|eslint\.config\.js|components\.json)$ - [F,L]
+
+    # Everything else is served from public/ (assets, media, and index.php for pages).
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+# Fallback if mod_rewrite is missing: deny dotfiles such as .env.
+<FilesMatch "^\.(?!well-known)">
+    Require all denied
+</FilesMatch>

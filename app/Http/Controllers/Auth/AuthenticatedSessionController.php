@@ -33,7 +33,10 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('dashboard', absolute: false));
+        // Super admins land on the admin dashboard; everyone else on their account page.
+        $home = $request->user()->isSuperAdmin() ? route('admin.dashboard', absolute: false) : route('dashboard', absolute: false);
+
+        return redirect()->intended($home);
     }
 
     /**
