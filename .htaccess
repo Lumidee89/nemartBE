@@ -26,7 +26,7 @@ DirectoryIndex index.php
     # Block secrets and project files outright (403), even if a rule below changes.
     RewriteRule ^\. - [F,L]
     RewriteRule ^(app|bootstrap|config|database|docs|lang|node_modules|resources|routes|storage|tests|vendor)(/|$) - [F,L]
-    RewriteRule ^(artisan|composer\.(json|lock)|package(-lock)?\.json|phpunit\.xml|vite\.config\.[jt]s|tsconfig\.json|eslint\.config\.js|components\.json)$ - [F,L]
+    RewriteRule ^(artisan|composer\.(json|lock)|package(-lock)?\.json|phpunit\.xml|vite\.config\.[jt]s|tsconfig\.json|eslint\.config\.js|components\.json|deploy\.sh)$ - [F,L]
 
     # Everything else is served from public/ (assets, media, and index.php for pages).
     RewriteCond %{REQUEST_URI} !^/public/

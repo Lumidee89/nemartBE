@@ -1,0 +1,1 @@
+import{r as t}from"./app-3DLUEtTM.js";function e(){return typeof crypto<"u"&&"randomUUID"in crypto?crypto.randomUUID():`${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`}function c(){const[n,r]=t.useState(e),o=t.useCallback(()=>r(e()),[]);return{key:n,renew:o}}export{c as u};

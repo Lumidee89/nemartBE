@@ -1,0 +1,1 @@
+const r=new Map;function i(e,t="NGN"){return e==null||e===""?"—":(r.has(t)||r.set(t,new Intl.NumberFormat("en-NG",{style:"currency",currency:t,maximumFractionDigits:0})),r.get(t).format(Number(e)))}function a(e){return e.toLowerCase().split("_").map(t=>t.charAt(0).toUpperCase()+t.slice(1)).join(" ")}export{i as f,a as h};

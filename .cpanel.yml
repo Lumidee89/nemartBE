@@ -1,0 +1,8 @@
+---
+# cPanel → Git Version Control → "Deploy HEAD Commit" runs these tasks.
+# The repository is already the site's folder, so deploying means preparing the
+# code in place: dependencies, database migrations and caches. See deploy.sh.
+# Each deploy's output is written to storage/logs/deploy.log (open it in File Manager).
+deployment:
+  tasks:
+    - /bin/bash $HOME/nemart.nemteksolutionsltd.com.ng/deploy.sh
