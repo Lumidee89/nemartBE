@@ -286,6 +286,12 @@ paths:
       summary: Update profile
       requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string }, phone: { type: string }, email: { type: string } } } } } }
       responses: { '200': { description: OK } }
+    delete:
+      tags: [Account]
+      summary: Delete my account
+      description: Erases personal data and signs out everywhere. Orders and payments are kept anonymised for tax records. 422 when orders are in progress, a refund is pending, or the account is staff.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [password], properties: { password: { type: string } } } } } }
+      responses: { '200': { description: Deleted }, '422': { description: Wrong password or deletion blocked } }
   /addresses:
     get: { tags: [Account], summary: Saved addresses, responses: { '200': { description: OK } } }
     post:

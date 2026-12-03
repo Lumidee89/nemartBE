@@ -165,6 +165,8 @@ export default function StoreLayout({ children, title }: { children: React.React
                             ['My Account', route('dashboard')],
                             ['Support, Warranty & Returns', route('support.index')],
                             ['Compare Products', route('compare')],
+                            ['Privacy Policy', route('privacy')],
+                            ['Delete your account', route('account-deletion')],
                         ]}
                     />
                 </div>

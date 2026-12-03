@@ -35,6 +35,7 @@ class User extends Authenticatable
         'phone' => null,
         'email_verified_at' => null,
         'last_login_at' => null,
+        'account_deleted_at' => null,
     ];
 
     /** @var list<string>|null */
@@ -45,6 +46,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
+            'account_deleted_at' => 'datetime',
             'password' => 'hashed',
             'is_staff' => 'boolean',
             'is_active' => 'boolean',

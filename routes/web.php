@@ -32,6 +32,10 @@ Route::middleware('signed')->group(function () {
     Route::post('payments/fake/{payment}', [Storefront\FakePaymentController::class, 'complete'])->name('payments.fake.complete');
 });
 
+// Legal pages (linked from the Play Store listing and the app).
+Route::inertia('privacy', 'storefront/legal/privacy')->name('privacy');
+Route::inertia('account-deletion', 'storefront/legal/account-deletion')->name('account-deletion');
+
 Route::get('rfq', [Storefront\RfqController::class, 'create'])->name('rfq.create');
 Route::post('rfq', [Storefront\RfqController::class, 'store'])->middleware('throttle:10,1')->name('rfq.store');
 

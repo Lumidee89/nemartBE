@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
+use App\Services\Accounts\AccountDeletionService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -26,5 +28,15 @@ class ProfileController extends Controller
         $user->save();
 
         return new UserResource($user);
+    }
+
+    /** Permanently deletes the signed-in customer's account (Google Play requirement). */
+    public function destroy(Request $request, AccountDeletionService $deletion): JsonResponse
+    {
+        $request->validate(['password' => ['required', 'current_password:sanctum']]);
+
+        $deletion->delete($request->user()); // BusinessRuleException → 422 with a message
+
+        return response()->json(['message' => 'Your account has been deleted.']);
     }
 }

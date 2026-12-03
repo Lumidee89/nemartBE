@@ -46,6 +46,7 @@ Route::prefix('v1')->name('api.v1.')->middleware('throttle:api')->group(function
     // Authenticated customer endpoints
     Route::middleware('auth:sanctum')->group(function () {
         Route::patch('users/me', [V1\ProfileController::class, 'update'])->name('users.update');
+        Route::delete('users/me', [V1\ProfileController::class, 'destroy'])->middleware('throttle:5,1')->name('users.destroy');
 
         Route::apiResource('addresses', V1\AddressController::class)->except('show');
 
